@@ -76,11 +76,11 @@ header{height:var(--hh);display:grid;grid-template-columns:auto 1fr auto;align-i
 #screen{height:calc(100dvh - var(--hh));padding:1.6vh 2vw 2.2vh}
 .grid{display:grid;gap:clamp(8px,1.6vmin,18px);height:100%}
 .home{grid-template-columns:repeat(4,minmax(0,1fr))}
-.talk{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+.talk{grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
 .feel{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
 @media (max-aspect-ratio:1/1){
  .home{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
- .talk{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr))}
+ .talk{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(5,minmax(0,1fr))}
  .feel{grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,minmax(0,1fr))}
 }
 .tile{background:var(--card);border-radius:clamp(14px,3vmin,28px);border:clamp(3px,.6vmin,6px) solid var(--c);box-shadow:0 clamp(4px,.9vmin,8px) 0 var(--c);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35em;padding:6px;transition:transform .08s,box-shadow .08s;overflow:hidden}
@@ -168,8 +168,10 @@ const CONFIG = {
   talk: [
     {w:"want", pic:"🙋", k:"act"}, {w:"more", pic:"➕", k:"desc"}, {w:"eat", pic:"🍽️", k:"act"},
     {w:"drink", pic:"🥤", k:"act"}, {w:"play", pic:"🧸", k:"act"}, {w:"help", pic:"🤲", k:"act"},
+    {w:"all done", pic:"🙌", k:"soc"},
     {w:"yes", pic:"👍", k:"soc"}, {w:"no", pic:"👎", k:"neg"}, {w:"stop", pic:"🛑", k:"neg"},
-    {w:"all done", pic:"🙌", k:"soc"}, {w:"Daddy", pic:"👨", k:"ppl"}, {w:"Mommy", pic:"👩", k:"ppl"}
+    {w:"Mommy", pic:"👩", photo:"mommy", k:"ppl"}, {w:"Daddy", pic:"👨", photo:"daddy", k:"ppl"},
+    {w:"Mya", pic:"👧", photo:"mya", k:"ppl"}, {w:"Grandma", pic:"👵", photo:"grandma", k:"ppl"}
   ],
   find: [
     {w:"apple",pic:"🍎"},{w:"ball",pic:"⚽"},{w:"dog",pic:"🐶"},{w:"cat",pic:"🐱"},
@@ -200,7 +202,12 @@ const name = () => settings.name || CONFIG.childName;
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const isImg = p => /^data:|\.(png|jpe?g|webp|gif|svg)$/i.test(p);
+const isImg = p => /^data:|^https?:|\.(png|jpe?g|webp|gif|svg)$/i.test(p);
+// Family photos are private: the skill hands over a short-lived token at launch.
+let photoBase = null, photoToken = null;
+const photoFor = it => it.photo && photoToken ? photoBase+"?photo="+encodeURIComponent(it.photo)+"&t="+encodeURIComponent(photoToken) : null;
+const look = it => photoFor(it) || it.pic;
+const the = it => it.k==="ppl" ? it.w : "the "+it.w;
 const pic = p => isImg(p) ? `<img src="${esc(p)}" alt="">` : `<span class="emo">${p}</span>`;
 const cap = s => s.charAt(0).toUpperCase()+s.slice(1);
 const pick = a => a[Math.floor(Math.random()*a.length)];
@@ -268,7 +275,7 @@ const HOME = [
   {id:"count",w:"Count",pic:"⭐",c:"#1a8f47"}
 ];
 const tile = (it,i,act,color,cls="") =>
-  `<button class="tile ${cls}" style="--c:${color}" data-act="${act}" data-i="${i}" aria-label="${esc(it.w)}">${pic(it.pic)}<span class="lbl">${esc(cap(it.w))}</span></button>`;
+  `<button class="tile ${cls}" style="--c:${color}" data-act="${act}" data-i="${i}" aria-label="${esc(it.w)}">${pic(look(it))}<span class="lbl">${esc(cap(it.w))}</span></button>`;
 
 function show(name_){
   current = name_; clearTimeout(nextTimer);
@@ -292,17 +299,18 @@ function show(name_){
 
 function newFind(){
   const n = Math.max(1, Math.min(4, settings.choices|0));
-  const target = pick(CONFIG.find.filter(x=>!round||x!==round.target));
-  const others = shuffle(CONFIG.find.filter(x=>x!==target)).slice(0,n-1);
+  const pool = CONFIG.find.concat(photoToken ? CONFIG.talk.filter(t=>t.photo) : []);
+  const target = pick(pool.filter(x=>!round||x!==round.target));
+  const others = shuffle(pool.filter(x=>x!==target)).slice(0,n-1);
   const cards = shuffle([target,...others]);
   round = {target, cards, done:false};
   screen.innerHTML = `<div class="find">
-    <div class="ask"><span>Find the ${esc(target.w)}!</span>
+    <div class="ask"><span>Find ${esc(the(target))}!</span>
       <button class="again" data-act="again" aria-label="Say it again"><svg viewBox="0 0 24 24" fill="#fff"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button></div>
     <div class="cards" style="grid-template-columns:repeat(${cards.length},minmax(0,1fr))">
-      ${cards.map((c,i)=>`<button class="tile card" style="--c:var(--desc)" data-act="pick" data-i="${i}" aria-label="${esc(c.w)}">${pic(c.pic)}</button>`).join("")}
+      ${cards.map((c,i)=>`<button class="tile card" style="--c:var(--desc)" data-act="pick" data-i="${i}" aria-label="${esc(c.w)}">${pic(look(c))}</button>`).join("")}
     </div></div>`;
-  say("Find the "+target.w+"!");
+  say("Find "+the(target)+"!");
 }
 
 function newCount(){
@@ -323,7 +331,7 @@ screen.addEventListener("click", e=>{
   if(act==="go"){ logTap(HOME[i].w,"home"); show(HOME[i].id); }
   else if(act==="word"){ const w=CONFIG.talk[i].w; logTap(w,"talk"); say(w); }
   else if(act==="feel"){ const w=CONFIG.feelings[i].w; logTap(w,"feelings"); say("I feel "+w+"."); }
-  else if(act==="again"){ say("Find the "+round.target.w+"!"); }
+  else if(act==="again"){ say("Find "+the(round.target)+"!"); }
   else if(act==="pick"){
     if(round.done) return;
     const c = round.cards[i];
@@ -334,7 +342,7 @@ screen.addEventListener("click", e=>{
       nextTimer = setTimeout(newFind, 2600);
     }else{
       b.classList.remove("wig"); void b.offsetWidth; b.classList.add("wig");
-      say("That's the "+c.w+". Find the "+round.target.w+"!");
+      say("That's "+the(c)+". Find "+the(round.target)+"!");
     }
   }
   else if(act==="dot"){
@@ -399,6 +407,7 @@ function connectAlexa(){
     if(!window.Alexa) return;
     Alexa.create({version:"1.1"}).then(({alexa:client, message})=>{
       alexa = client; $("#note").hidden = true; document.body.classList.remove("preview");
+      if(message && message.photoToken && message.photoBase){ photoToken = String(message.photoToken); photoBase = String(message.photoBase); if(current==="talk") screen.querySelectorAll("[data-act=word]").forEach((b,i)=>{ const u=photoFor(CONFIG.talk[i]); if(u) b.firstElementChild.outerHTML = pic(u); }); }
       if(message && message.childName && !settings.name){ CONFIG.childName = String(message.childName).slice(0,24); if(current==="home") caption.textContent="Hi, "+name()+"!"; }
     }).catch(()=>{});
   };
