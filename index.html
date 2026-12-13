@@ -407,15 +407,35 @@ function connectAlexa(){
     if(!window.Alexa) return;
     Alexa.create({version:"1.1"}).then(({alexa:client, message})=>{
       alexa = client; $("#note").hidden = true; document.body.classList.remove("preview");
-      if(message && message.photoToken && message.photoBase){ photoToken = String(message.photoToken); photoBase = String(message.photoBase); if(current==="talk") screen.querySelectorAll("[data-act=word]").forEach((b,i)=>{ const u=photoFor(CONFIG.talk[i]); if(u) b.firstElementChild.outerHTML = pic(u); }); }
+      if(message && message.photoToken && message.photoBase) setPhotos(message.photoBase, message.photoToken);
       if(message && message.childName && !settings.name){ CONFIG.childName = String(message.childName).slice(0,24); if(current==="home") caption.textContent="Hi, "+name()+"!"; }
     }).catch(()=>{});
   };
   s.onerror=()=>{};
   document.head.appendChild(s);
 }
+function setPhotos(base, token){
+  photoBase = String(base); photoToken = String(token);
+  if(current==="talk") screen.querySelectorAll("[data-act=word]").forEach((b,i)=>{ const u=photoFor(CONFIG.talk[i]); if(u) b.firstElementChild.outerHTML = pic(u); });
+}
+/* ---------- private family link (tablets/browsers): the key stays on this device only ---------- */
+const FAMILY_API = "https://pkctlidtulujzljhxsbi.supabase.co/functions/v1/little-talker";
+function familyKey(){
+  const m = location.hash.match(/family=([A-Za-z0-9_-]{16,100})/);
+  if(m) store.set("lt-family-v1", m[1]);  // kept in the address too, so "Add to Home screen" carries it
+  return store.get("lt-family-v1", null);
+}
+function loadFamily(){
+  const k = familyKey(); if(!k) return false;
+  fetch(FAMILY_API, {method:"POST", headers:{"Content-Type":"text/plain"}, body: JSON.stringify({family:k})})
+    .then(r => r.ok ? r.json() : null)
+    .then(d => { if(d && d.photoToken && d.photoBase) setPhotos(d.photoBase, d.photoToken); })
+    .catch(()=>{});
+  return true;
+}
 show("home");
-$("#note").hidden = false; document.body.classList.add("preview");
+if(loadFamily()){ setInterval(loadFamily, 3*3600e3); }
+else { $("#note").hidden = false; document.body.classList.add("preview"); }
 connectAlexa();
 }
 </script>
